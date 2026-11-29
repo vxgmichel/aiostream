@@ -231,7 +231,6 @@ class AsyncIteratorContext(
 
                 # Throw
                 try:
-                    assert isinstance(self._aiterator, AsyncGenerator)
                     if sys.version_info >= (3, 12):
                         assert value is not None
                         await self._aiterator.athrow(value)
@@ -273,7 +272,7 @@ class AsyncIteratorContext(
     async def athrow(self, exc: Exception) -> T:
         if self._state == self._FINISHED:
             raise RuntimeError(f"{type(self).__name__} is closed and cannot be used")
-        assert isinstance(self._aiterator, AsyncGenerator)
+        assert hasattr(self._aiterator, "athrow")
         self._aiterator = cast(AsyncGenerator[T, None], self._aiterator)
         item: T = await self._aiterator.athrow(exc)
         return item
