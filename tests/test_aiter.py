@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable
+from typing import TypeVar
 
 import pytest
 
@@ -47,6 +49,19 @@ class not_an_agen(list):
             raise StopAsyncIteration
 
 
+T = TypeVar("T")
+
+
+class AthrowAdapter(AsyncIterator[T]):
+    def __init__(self, iterator: AsyncGenerator[T, None]) -> None:
+        self.iterator = iterator
+        self.athrow = iterator.athrow
+        self.aclose = iterator.aclose
+
+    def __anext__(self) -> Awaitable[T]:
+        return self.iterator.__anext__()
+
+
 # Tests
 
 
@@ -87,6 +102,26 @@ async def test_athrow_in_aitercontext():
             await safe_gen.athrow(ZeroDivisionError())
         async for _ in safe_gen:
             assert False  # No more items
+
+
+@pytest.mark.asyncio
+async def test_raise_in_aitercontext_with_athrow_adapter():
+    error = ValueError("consumer failed")
+    with pytest.raises(ValueError) as info:
+        async with aitercontext(AthrowAdapter(agen())) as safe_gen:
+            await anext(safe_gen)
+            raise error
+    assert info.value is error
+
+
+@pytest.mark.asyncio
+async def test_athrow_in_aitercontext_with_athrow_adapter():
+    error = ValueError("consumer failed")
+    async with aitercontext(AthrowAdapter(agen())) as safe_gen:
+        await anext(safe_gen)
+        with pytest.raises(ValueError) as info:
+            await safe_gen.athrow(error)
+        assert info.value is error
 
 
 @pytest.mark.asyncio
