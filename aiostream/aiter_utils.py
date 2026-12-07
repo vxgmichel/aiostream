@@ -247,6 +247,14 @@ class AsyncIteratorContext(
                 except BaseException as exc:
                     if exc is value:
                         return False
+                    # A StopIteration or StopAsyncIteration thrown into the
+                    # generator comes back wrapped in a RuntimeError (PEP 479)
+                    if (
+                        isinstance(exc, RuntimeError)
+                        and isinstance(value, (StopIteration, StopAsyncIteration))
+                        and exc.__cause__ is value
+                    ):
+                        return False
                     raise
             finally:
                 # Look for an aclose method

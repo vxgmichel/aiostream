@@ -200,3 +200,28 @@ async def test_aitercontext_idempotent():
         async for item in safe_gen:
             assert item == 0
             break
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exc_type", [StopAsyncIteration, StopIteration])
+async def test_stop_iteration_in_aitercontext(exc_type):
+    error = exc_type()
+    with pytest.raises(exc_type) as info:
+        async with aitercontext(agen()) as safe_gen:
+            assert await anext(safe_gen) == 0
+            raise error
+    assert info.value is error
+
+
+@pytest.mark.asyncio
+async def test_stop_iteration_chained_error_in_aitercontext():
+    async def catching_agen():
+        try:
+            yield 0
+        except StopIteration as exc:
+            raise ValueError("chained") from exc
+
+    with pytest.raises(ValueError):
+        async with aitercontext(catching_agen()) as safe_gen:
+            assert await anext(safe_gen) == 0
+            raise StopIteration
