@@ -2,7 +2,7 @@
 
 Run the server:
 
-    $ python3.6 norm_server.py
+    $ python examples/norm_server.py
     Serving on ('127.0.0.1', 8888)
 
 Test using netcat client:
@@ -16,6 +16,7 @@ Test using netcat client:
 
 import asyncio
 import math
+from contextlib import suppress
 
 from aiostream import pipe, stream
 
@@ -78,15 +79,21 @@ async def euclidean_norm_handler(
         | pipe.print("norm -> {:.2f}")
     )
 
-    # Loop over norm computations
-    while not reader.at_eof():
-        writer.write(INSTRUCTIONS.encode())
-        try:
-            result = await handle_request
-        except ValueError:
-            writer.write(ERROR.encode())
-        else:
-            writer.write(RESULT.format(result).encode())
+    try:
+        # Loop over norm computations
+        while not reader.at_eof():
+            writer.write(INSTRUCTIONS.encode())
+            try:
+                result = await handle_request
+            except ValueError:
+                writer.write(ERROR.encode())
+            else:
+                writer.write(RESULT.format(result).encode())
+    finally:
+        writer.close()
+        # A disconnected client may reset the connection during close.
+        with suppress(ConnectionError):
+            await writer.wait_closed()
 
 
 # Main function
