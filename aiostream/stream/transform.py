@@ -15,7 +15,6 @@ from typing import (
 )
 
 from ..core import pipable_operator, streamcontext
-from . import aggregate, create, select
 from .combine import amap, map, smap
 
 __all__ = ["map", "enumerate", "starmap", "cycle", "chunks"]
@@ -119,6 +118,11 @@ async def chunks(source: AsyncIterable[T], n: int) -> AsyncIterator[list[T]]:
     if n <= 0:
         raise ValueError("Chunk size must be greater than zero")
     async with streamcontext(source) as streamer:
-        async for first in streamer:
-            xs = select.take(create.preserve(streamer), n - 1)
-            yield [first] + await aggregate.list(xs)
+        chunk: list[T] = []
+        async for item in streamer:
+            chunk.append(item)
+            if len(chunk) == n:
+                yield chunk
+                chunk = []
+        if chunk:
+            yield chunk
