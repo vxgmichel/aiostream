@@ -51,7 +51,7 @@ Run the server:
 
 .. sourcecode:: console
 
-    $ python3.6 norm_server.py
+    $ python examples/norm_server.py
     Serving on ('127.0.0.1', 8888)
 
 Test using a netcat client:
