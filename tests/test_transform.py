@@ -86,3 +86,22 @@ async def test_chunks_rejects_nonpositive_size(n, items):
         await stream.list(stream.chunks(source(), n))
 
     assert consumed == []
+
+
+@pytest.mark.asyncio
+async def test_chunks_stops_after_partial_chunk():
+    class Source:
+        reads = 0
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            self.reads += 1
+            if self.reads > 2:
+                raise StopAsyncIteration
+            return self.reads
+
+    source = Source()
+    assert await stream.list(stream.chunks(source, 3)) == [[1, 2]]
+    assert source.reads == 3  # Two items and one end-of-stream check.
