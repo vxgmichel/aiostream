@@ -142,9 +142,10 @@ class StreamerManager(Generic[T]):
     ) -> bool | None:
         for streamer in self.streamers:
             task = self.tasks.pop(streamer, None)
+            self.stack.push_async_exit(streamer)
+            # The exit stack runs in reverse order: stop anext before closing.
             if task is not None:
                 self.stack.push_async_callback(self.group.cancel_task, task)
-            self.stack.push_async_exit(streamer)
         self.tasks.clear()
         self.streamers.clear()
         return await self.stack.__aexit__(typ, value, traceback)

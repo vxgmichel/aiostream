@@ -393,3 +393,31 @@ async def test_ziplatest(assert_run, assert_cleanup):
     # Empty ziplatest (issue #95)
     xs = stream.ziplatest()
     await assert_run(xs, [])
+
+
+@pytest.mark.asyncio
+async def test_merge_closes_running_source_when_consumer_stops():
+    source_started = asyncio.Event()
+    source_closed = asyncio.Event()
+
+    async def blocked_source():
+        try:
+            source_started.set()
+            await asyncio.Event().wait()
+            yield "unreachable"
+        except asyncio.CancelledError:
+            yield "fallback on cancellation"
+        finally:
+            source_closed.set()
+
+    async def fast_source():
+        await source_started.wait()
+        yield "fast"
+
+    blocked = blocked_source()
+    try:
+        merged = stream.merge(blocked, fast_source())
+        assert await stream.list(stream.take(merged, 1)) == ["fast"]
+        assert source_closed.is_set()
+    finally:
+        await blocked.aclose()
