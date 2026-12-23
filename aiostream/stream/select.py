@@ -200,12 +200,10 @@ async def filter(
     if it should be forwarded, ``False`` otherwise.
     The function can either be synchronous or asynchronous.
     """
-    iscorofunc = inspect.iscoroutinefunction(func)
     async with streamcontext(source) as streamer:
         async for item in streamer:
             result = func(item)
-            if iscorofunc:
-                assert isinstance(result, Awaitable)
+            if inspect.isawaitable(result):
                 result = await result
             if result:
                 yield item
@@ -224,12 +222,10 @@ async def until(
     corresponding to the condition to meet. The function can either be
     synchronous or asynchronous.
     """
-    iscorofunc = inspect.iscoroutinefunction(func)
     async with streamcontext(source) as streamer:
         async for item in streamer:
             result = func(item)
-            if iscorofunc:
-                assert isinstance(result, Awaitable)
+            if inspect.isawaitable(result):
                 result = await result
             yield item
             if result:
@@ -249,12 +245,10 @@ async def takewhile(
     corresponding to the condition to meet. The function can either be
     synchronous or asynchronous.
     """
-    iscorofunc = inspect.iscoroutinefunction(func)
     async with streamcontext(source) as streamer:
         async for item in streamer:
             result = func(item)
-            if iscorofunc:
-                assert isinstance(result, Awaitable)
+            if inspect.isawaitable(result):
                 result = await result
             if not result:
                 return
@@ -272,12 +266,10 @@ async def dropwhile(
     corresponding to the condition to meet. The function can either be
     synchronous or asynchronous.
     """
-    iscorofunc = inspect.iscoroutinefunction(func)
     async with streamcontext(source) as streamer:
         async for item in streamer:
             result = func(item)
-            if iscorofunc:
-                assert isinstance(result, Awaitable)
+            if inspect.isawaitable(result):
                 result = await result
             if not result:
                 yield item
