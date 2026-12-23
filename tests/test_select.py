@@ -223,3 +223,23 @@ async def test_dropwhile(assert_run, assert_cleanup):
         xs = stream.range(1, 10) | add_resource.pipe(1) | pipe.dropwhile(afunc)
         await assert_run(xs, [7, 8, 9])
         assert loop.steps == [1] * 8
+
+
+@pytest.mark.parametrize(
+    ("operator", "expected"),
+    [
+        (stream.filter, [2, 3, 4]),
+        (stream.until, [0, 1, 2]),
+        (stream.takewhile, [0, 1]),
+        (stream.dropwhile, [2, 3, 4]),
+    ],
+)
+@pytest.mark.asyncio
+async def test_selection_predicate_returning_future(operator, expected, assert_run):
+    def predicate(value):
+        result = asyncio.get_running_loop().create_future()
+        keep_prefix = operator in (stream.takewhile, stream.dropwhile)
+        result.set_result(value < 2 if keep_prefix else value >= 2)
+        return result
+
+    await assert_run(operator(stream.range(5), predicate), expected)
