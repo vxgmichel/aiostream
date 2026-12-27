@@ -49,6 +49,41 @@ async def test_zip_strict(make_range):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("delay_stop", [True, False])
+async def test_zip_strict_mismatch_closes_pending_source(assert_cleanup, delay_stop):
+    with assert_cleanup() as loop:
+        xs = stream.empty() | pipe.delay(1 if delay_stop else 0)
+        ys = stream.just(1) | pipe.delay(0 if delay_stop else 1)
+        zs = stream.never() | add_resource.pipe(0)
+        combined = stream.zip(xs, ys, zs, strict=True)
+        with pytest.raises(ValueError, match="different lengths"):
+            await asyncio.wait_for(combined, 5)
+        assert loop.resources == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [RuntimeError("source failed"), asyncio.CancelledError()]
+)
+async def test_zip_strict_propagates_completed_error_before_mismatch(error):
+    async def fail() -> int:
+        raise error
+
+    combined = stream.zip(
+        stream.empty(), stream.just(1), stream.just(fail()), strict=True
+    )
+    with pytest.raises(type(error)):
+        await combined
+
+
+@pytest.mark.asyncio
+async def test_zip_strict_keeps_source_order(assert_run):
+    xs = stream.just(1) | pipe.delay(1)
+    ys = stream.just(2)
+    await assert_run(stream.zip(xs, ys, strict=True), [(1, 2)])
+
+
+@pytest.mark.asyncio
 async def test_zip(assert_run):
     xs = stream.range(5) | add_resource.pipe(1.0)
     ys = xs | pipe.zip(xs, xs)

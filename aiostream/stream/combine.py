@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import builtins
 import enum
 import inspect
@@ -92,16 +93,26 @@ async def zip(
             # Concurrency is handled with a TaskGroup to avoid leaving pending tasks if an exception is raised
             async with TaskGroup["T | _StopSentinelType"]() as group:
 
-                # Strict mode requires that we wait for all sources to either produce an item or terminate
+                # One item and one exhausted source already prove a mismatch.
                 if strict:
                     coros = (anext(streamer, STOP_SENTINEL) for streamer in streamers)
                     tasks = [group.create_task(coro) for coro in coros]
-                    done = await group.wait_first_exception(tasks)
-                    maybe_items = tuple(task.result() for task in done)
-                    if all(item is STOP_SENTINEL for item in maybe_items):
+                    exhausted: bool | None = None
+                    for completed in asyncio.as_completed(tasks):
+                        stopped = (await completed) is STOP_SENTINEL
+                        if exhausted is not None and exhausted != stopped:
+                            # Preserve source errors and cancellations already available.
+                            for task in tasks:
+                                if task.done():
+                                    task.result()
+                            raise ValueError(
+                                "The provided sources have different lengths"
+                            )
+                        exhausted = stopped
+                    if exhausted:
                         break
-                    elif any(item is STOP_SENTINEL for item in maybe_items):
-                        raise ValueError("The provided sources have different lengths")
+                    # Produce the tuple in source order, regardless of completion order.
+                    maybe_items = tuple(task.result() for task in tasks)
 
                 # Non-strict mode requires that we stop at the first terminating source
                 else:
@@ -116,8 +127,6 @@ async def zip(
                     # Raise other exceptions here if any
                     maybe_items = tuple(task.result() for task in done)
 
-            # `group.wait_first exception` guarantees order
-            # and that all tasks have completed when no exception occurred
             assert len(maybe_items) == len(sources)
 
             # This holds because we've ruled out STOP_SENTINEL above
