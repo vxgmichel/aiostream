@@ -101,6 +101,10 @@ async def zip(
                     for completed in asyncio.as_completed(tasks):
                         stopped = (await completed) is STOP_SENTINEL
                         if exhausted is not None and exhausted != stopped:
+                            # Preserve source errors and cancellations already available.
+                            for task in tasks:
+                                if task.done():
+                                    task.result()
                             raise ValueError(
                                 "The provided sources have different lengths"
                             )

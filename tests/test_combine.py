@@ -62,6 +62,21 @@ async def test_zip_strict_mismatch_closes_pending_source(assert_cleanup, delay_s
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error", [RuntimeError("source failed"), asyncio.CancelledError()]
+)
+async def test_zip_strict_propagates_completed_error_before_mismatch(error):
+    async def fail() -> int:
+        raise error
+
+    combined = stream.zip(
+        stream.empty(), stream.just(1), stream.just(fail()), strict=True
+    )
+    with pytest.raises(type(error)):
+        await combined
+
+
+@pytest.mark.asyncio
 async def test_zip_strict_keeps_source_order(assert_run):
     xs = stream.just(1) | pipe.delay(1)
     ys = stream.just(2)
