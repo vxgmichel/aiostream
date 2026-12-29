@@ -393,3 +393,31 @@ async def test_ziplatest(assert_run, assert_cleanup):
     # Empty ziplatest (issue #95)
     xs = stream.ziplatest()
     await assert_run(xs, [])
+
+
+@pytest.mark.asyncio
+async def test_ziplatest_complete_snapshots(assert_cleanup):
+    with assert_cleanup():
+        xs = stream.repeat(None, times=1)
+        ys = stream.range(3, interval=2) | pipe.delay(1)
+        zs = stream.ziplatest(xs, ys, partial=False)
+        expected = [(None, 0), (None, 1), (None, 2)]
+        assert await stream.list(zs) == expected
+        assert await stream.list(zs) == expected
+
+    with assert_cleanup():
+        zs = stream.ziplatest(stream.empty(), stream.range(3), partial=False)
+        assert await stream.list(zs) == []
+
+
+@pytest.mark.asyncio
+async def test_ziplatest_closes_pending_sources(assert_run, assert_cleanup):
+    with assert_cleanup():
+        xs = stream.just(1) | pipe.delay(1)
+        zs = stream.ziplatest(xs, stream.never()) | pipe.take(1)
+        await assert_run(zs, [(1, None)])
+
+    with assert_cleanup():
+        xs = stream.throw(ValueError("source failed")) | pipe.delay(1)
+        zs = stream.ziplatest(xs, stream.never(), partial=False)
+        await assert_run(zs, [], ValueError("source failed"))

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import builtins
 import enum
 import inspect
 from typing import (
@@ -21,7 +20,7 @@ from typing_extensions import ParamSpec
 from ..aiter_utils import AsyncExitStack, anext
 from ..core import Stream, pipable_operator, sources_operator, streamcontext
 from ..manager import TaskGroup
-from . import advanced, aggregate, create, select
+from . import advanced, create
 from ._callbacks import AmapCallable, MapCallable, SmapCallable
 
 __all__ = ["chain", "zip", "map", "merge", "ziplatest", "amap", "smap"]
@@ -345,7 +344,7 @@ def merge(
 
 
 @sources_operator
-def ziplatest(
+async def ziplatest(
     *sources: AsyncIterable[T],
     partial: bool = True,
     default: T | None = None,
@@ -365,34 +364,24 @@ def ziplatest(
     """
     n = len(sources)
 
-    # Custom getter
-    def getter(dct: dict[int, T]) -> Callable[[int], T | None]:
-        return lambda key: dct.get(key, default)
-
     # Add source index to the items
-    def make_func(i: int) -> SmapCallable[T, dict[int, T]]:
-        def func(x: T) -> dict[int, T]:
-            return {i: x}
+    def make_func(i: int) -> SmapCallable[T, tuple[int, T]]:
+        def func(x: T) -> tuple[int, T]:
+            return i, x
 
         return func
 
     new_sources = [smap.raw(source, make_func(i)) for i, source in enumerate(sources)]
 
-    # Merge the sources
-    merged = merge.raw(*new_sources)
-
-    # Accumulate the current state in a dict
-    accumulated = aggregate.accumulate.raw(merged, lambda x, e: {**x, **e})
-
-    # Filter partial result
-    filtered = (
-        accumulated
-        if partial
-        else select.filter.raw(accumulated, lambda x: len(x) == n)
-    )
-
-    # Convert the state dict to a tuple
-    def dict_to_tuple(x: dict[int, T]) -> tuple[T | None, ...]:
-        return tuple(builtins.map(getter(x), range(n)))
-
-    return smap.raw(filtered, dict_to_tuple)
+    # Keep one slot per source. A real value may equal the default, so
+    # track missing indices separately until the first complete snapshot.
+    latest: list[T | None] = [default] * n
+    missing = set() if partial else set(range(n))
+    async with streamcontext(merge.raw(*new_sources)) as streamer:
+        async for i, value in streamer:
+            latest[i] = value
+            if missing:
+                missing.discard(i)
+                if missing:
+                    continue
+            yield tuple(latest)
