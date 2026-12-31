@@ -182,6 +182,26 @@ async def test_zip_closes_pending_source(strict, ending):
 
 
 @pytest.mark.asyncio
+async def test_smap_single_source(monkeypatch, assert_cleanup):
+    def unexpected_zip(*sources):
+        pytest.fail("A single source does not need a zip stream")
+
+    monkeypatch.setattr("aiostream.stream.combine.zip", unexpected_zip)
+    xs = stream.iterate([(1, 2), (3, 4)]) | add_resource.pipe(1)
+    ys = xs | pipe.smap(sum)
+
+    with assert_cleanup():
+        async with ys.stream() as streamer:
+            assert await anext(streamer) == 3
+
+    def fail(item):
+        raise ValueError("mapping failed")
+
+    with assert_cleanup(), pytest.raises(ValueError, match="mapping failed"):
+        await stream.smap(xs, fail)
+
+
+@pytest.mark.asyncio
 async def test_map(assert_run, assert_cleanup):
     def square_target(arg: int, *_) -> int:
         return arg**2
