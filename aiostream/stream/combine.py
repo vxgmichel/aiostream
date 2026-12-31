@@ -140,6 +140,13 @@ async def smap(
     Note: if more than one sequence is provided, they're awaited concurrently
     so that their waiting times don't add up.
     """
+    # Avoid an extra stream and a one-element tuple for each input.
+    if not more_sources:
+        async with streamcontext(source) as single_streamer:
+            async for value in single_streamer:
+                yield func(value)
+        return
+
     stream = zip(source, *more_sources)
     async with streamcontext(stream) as streamer:
         async for item in streamer:
